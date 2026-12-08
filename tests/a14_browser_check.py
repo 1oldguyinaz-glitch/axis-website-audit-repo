@@ -13,6 +13,32 @@ WIDTHS = [320, 390, 768, 1440]
 results = []
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True)
+    # V15 regression: mobile landscape and short in-app webviews.
+    for width, height in [(693, 320), (390, 450), (320, 568)]:
+        popup = browser.new_page(viewport={"width": width, "height": height}, is_mobile=True, has_touch=True)
+        popup.goto(BASE + "/angry.html#buy", wait_until="domcontentloaded")
+        popup.locator("#buy-now").click()
+        assert popup.locator("#upgrade-dialog").is_visible()
+        rows = popup.locator("#upgrade-dialog .upgrade-row")
+        assert rows.count() == 9
+        for i in range(9):
+            row = rows.nth(i)
+            row.scroll_into_view_if_needed()
+            assert row.bounding_box()["height"] >= 60
+            row.locator("b").tap()
+            assert row.locator("input").is_checked()
+        assert popup.locator("#upgrade-upfront").inner_text() == "$1,497"
+        assert popup.locator("#upgrade-monthly").inner_text() == "$2,342/mo"
+        popup.locator("#upgrade-request").click()
+        assert popup.locator("#cart-dialog").is_visible()
+        assert popup.locator("#cart-lines .cart-line").count() == 10
+        popup.locator("#cart-edit").click()
+        assert popup.locator("#upgrade-dialog input:checked").count() == 9
+        popup.locator("#upgrade-skip").click()
+        assert popup.locator("#cart-upfront").inner_text() == "$500"
+        assert popup.locator("#cart-monthly").inner_text() == "$0/mo"
+        popup.close()
+    print("V15 short-viewport upgrade selection checks passed", flush=True)
     for width in WIDTHS:
         page = browser.new_page(viewport={"width": width, "height": 950}, device_scale_factor=1)
         errors = []
