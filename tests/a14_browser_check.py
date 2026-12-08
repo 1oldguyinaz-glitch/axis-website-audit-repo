@@ -36,11 +36,12 @@ with sync_playwright() as p:
             violations = [{"id": v["id"], "impact": v.get("impact"), "nodes": len(v["nodes"])} for v in axe.response.get("violations", [])]
             functional = []
             if industry == "landing":
-                assert "$1,497" in page.locator(".price").inner_text()
-                assert "$1,497" in page.locator(".closing-action strong").inner_text()
-                assert page.locator("#buy-now").get_attribute("href") == "https://buy.stripe.com/14A14m7rm1R10cW0qV3Nm00"
+                assert "$500" in page.locator(".price").inner_text()
+                assert "$500" in page.locator(".closing-action strong").inner_text()
+                assert page.locator("#buy-now").get_attribute("href") == "#buy"
+                assert page.locator('a[href*="buy.stripe.com"]').count() == 0
                 schema = json.loads(page.locator('script[type="application/ld+json"]').inner_text())
-                assert schema["offers"]["price"] == "1497"
+                assert "offers" not in schema  # Preview is not an active payment offer.
                 for tab in ("work", "seo", "buy", "audit"):
                     page.locator(f".tab-bar [data-nav={tab}]").click()
                     page.locator(f"#view-{tab}").wait_for(state="visible")
@@ -64,6 +65,20 @@ with sync_playwright() as p:
                         assert page.get_by_role("link",name=re.compile("Take me there")).get_attribute("href").startswith("https://www.google.com/maps/dir/")
                     elif tab == "buy":
                         assert page.locator("#buy-now").is_visible()
+                        page.locator("#buy-now").click()
+                        assert page.locator("#upgrade-dialog").is_visible()
+                        assert page.locator("#upgrade-upfront").inner_text() == "$500"
+                        page.locator('[data-upgrade][value="reception"]').check()
+                        assert page.locator("#upgrade-upfront").inner_text() == "$1,497"
+                        assert page.locator("#upgrade-monthly").inner_text() == "$399/mo"
+                        page.locator("#upgrade-request").click()
+                        assert page.locator("#cart-dialog").is_visible()
+                        assert page.locator("#cart-upfront").inner_text() == "$1,497"
+                        page.locator("#cart-edit").click()
+                        page.locator("#upgrade-skip").click()
+                        assert page.locator("#cart-upfront").inner_text() == "$500"
+                        assert page.locator("#cart-monthly").inner_text() == "$0/mo"
+                        page.locator("#cart-close").click()
                     else:
                         page.locator("#missed").fill("10")
                         page.locator("#sale").fill("100")
