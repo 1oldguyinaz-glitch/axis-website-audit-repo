@@ -64,6 +64,14 @@ Confirm receipt, set delivery expectations, and ask for the recipient’s primar
 
 Deliver the audit. Summarize the three highest-impact observed issues before mentioning implementation.
 
+**Implementation CTA — $500 offer:**
+
+Your audit is free, and the recommendations are yours to keep. If you would rather have Axis build the changes, the website redesign and foundational local SEO package is $500 one time. Optional AI call/text handling and other automations can be selected separately before checkout.
+
+Review the offer: https://1oldguyinaz-glitch.github.io/axis-website-audit-repo/angry.html#buy
+
+During checkout preview, the page accepts requests for a confirmed payment link rather than charging a card. Do not send the legacy $1,497 payment link to someone quoted $500. Send only a verified link matching the agreed price and terms.
+
 ### Email 3 — The cost of unclear messaging
 Explain how unclear positioning can cause qualified visitors to leave. Show one concrete fix and ask one diagnostic question.
 
