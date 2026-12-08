@@ -39,16 +39,37 @@ with sync_playwright() as p:
                 assert "$1,497" in page.locator(".price").inner_text()
                 assert "$1,497" in page.locator(".closing-action strong").inner_text()
                 assert page.locator("#buy-now").get_attribute("href") == "https://buy.stripe.com/14A14m7rm1R10cW0qV3Nm00"
-                assert "$500" not in page.locator("body").inner_text()
-                assert "Local SEO" in page.locator(".seo-strip").inner_text()
                 schema = json.loads(page.locator('script[type="application/ld+json"]').inner_text())
                 assert schema["offers"]["price"] == "1497"
-                for tab in ("plumbing", "tree", "restaurant"):
-                    page.locator(f".compare-tabs [data-industry={tab}]").click()
-                    assert page.locator("#try-redesign").get_attribute("href").endswith("#" + tab)
-                    page.locator("#before-img").evaluate("img => img.decode()")
-                    page.locator("#after-img").evaluate("img => img.decode()")
-                page.get_by_role("link", name=re.compile("Roast my website", re.I)).click()
+                for tab in ("work", "seo", "buy", "audit"):
+                    page.locator(f".tab-bar [data-nav={tab}]").click()
+                    page.locator(f"#view-{tab}").wait_for(state="visible")
+                    assert page.locator(".tab-bar [aria-current=page]").get_attribute("data-nav") == tab
+                    assert page.locator(".view:visible").count() == 1
+                    assert not page.evaluate("document.documentElement.scrollWidth > innerWidth+1")
+                    page.screenshot(path=str(OUT / f"landing-{tab}-{width}.png"), full_page=True, animations="disabled")
+                    tab_axe = Axe().run(page)
+                    violations.extend({"id": v["id"], "impact": v.get("impact"), "nodes": len(v["nodes"]), "view": tab} for v in tab_axe.response.get("violations", []))
+                    if tab == "work":
+                        for niche in ("plumbing", "tree", "restaurant"):
+                            page.locator(f".compare-tabs [data-industry={niche}]").click()
+                            assert page.locator("#try-redesign").get_attribute("href").endswith("#" + niche)
+                            page.locator("#before-img").evaluate("img => img.decode()")
+                            page.locator("#after-img").evaluate("img => img.decode()")
+                        page.locator("#split").evaluate("el => {el.value=72;el.dispatchEvent(new Event('input'))}")
+                        assert page.locator("#compare").evaluate("el => el.style.getPropertyValue('--split')") == "72%"
+                    elif tab == "seo":
+                        page.locator("[data-search=after]").click()
+                        assert "Pickup in Seattle" in page.locator("#search-title").inner_text()
+                        assert page.get_by_role("link",name=re.compile("Take me there")).get_attribute("href").startswith("https://www.google.com/maps/dir/")
+                    elif tab == "buy":
+                        assert page.locator("#buy-now").is_visible()
+                    else:
+                        page.locator("#missed").fill("10")
+                        page.locator("#sale").fill("100")
+                        page.locator("#close-rate").fill("50")
+                        assert page.locator("#lost-value").inner_text() == "$2,165"
+                functional.append("bottom tabs, comparison slider, SEO simulator, revenue calculator, checkout link")
                 assert page.locator("#lead-form").is_visible()
                 page.locator("input[name=name]").fill("Sample tester")
                 page.locator("input[name=email]").fill("sample@example.com")
