@@ -37,6 +37,14 @@ with sync_playwright() as p:
             functional = []
             if industry == "landing":
                 assert "$500" in page.locator(".price").inner_text()
+                assert "Local SEO" in page.locator(".seo-strip").inner_text()
+                schema = json.loads(page.locator('script[type="application/ld+json"]').inner_text())
+                assert schema["offers"]["price"] == "500"
+                for tab in ("plumbing", "tree", "restaurant"):
+                    page.locator(f".compare-tabs [data-industry={tab}]").click()
+                    assert page.locator("#try-redesign").get_attribute("href").endswith("#" + tab)
+                    page.locator("#before-img").evaluate("img => img.decode()")
+                    page.locator("#after-img").evaluate("img => img.decode()")
                 page.get_by_role("link", name=re.compile("Roast my website", re.I)).click()
                 assert page.locator("#lead-form").is_visible()
                 page.locator("input[name=name]").fill("Sample tester")
@@ -48,12 +56,19 @@ with sync_playwright() as p:
                 assert page.locator("#form-status").inner_text() in ("Enter a valid public website address.", "Contact form is not configured.")
                 functional.append("audit link, form validation")
             else:
+                assert page.locator('meta[name="robots"]').get_attribute("content") == "noindex,follow"
+                if industry != "restaurant":
+                    assert page.locator("#directions-link").count() == 0
+                    assert page.get_by_role("link", name="Check service availability →").count() == 1
                 page.locator("#jump").click()
                 page.locator("#filters button").nth(1).click()
                 assert page.locator("#filters button[aria-pressed=true]").count() == 1
                 page.locator("[data-add]").first.click()
                 assert page.locator("#summary li").count() == 1
                 if industry == "restaurant":
+                    assert page.locator("#directions-link").get_attribute("href").startswith("https://www.google.com/maps/dir/?api=1&destination=")
+                    page.locator("#load-map").click()
+                    assert page.locator("#map-box iframe").get_attribute("src").startswith("https://maps.google.com/maps?")
                     page.locator("[data-add]").first.click()
                     assert page.locator("#summary li").count() == 2
                     assert "$10.00" in page.locator("#summary").inner_text()
