@@ -1,0 +1,31 @@
+name: A14 before-after capture
+on:
+  push:
+    paths:
+      - 'tests/a14_capture_comparisons.py'
+      - '.github/workflows/a14-capture.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          pip install playwright
+          python -m playwright install chromium
+      - name: Capture candidates (review required)
+        run: |
+          python -m http.server 8765 --bind 127.0.0.1 >/tmp/axis-http.log 2>&1 &
+          python tests/a14_capture_comparisons.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a14-comparison-candidates
+          path: a14-comparison-candidates/
+          if-no-files-found: warn
