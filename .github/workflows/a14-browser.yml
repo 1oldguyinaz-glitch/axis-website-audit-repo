@@ -7,6 +7,9 @@ on:
       - 'tests/a14_browser_check.py'
       - '.github/workflows/a14-browser.yml'
   workflow_dispatch:
+concurrency:
+  group: a14-browser-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
