@@ -24,7 +24,7 @@ jobs:
       - name: Install browser tools
         run: |
           pip install playwright axe-playwright-python
-          python -m playwright install --with-deps chromium
+          python -m playwright install --with-deps chromium webkit
       - name: Serve site and run A14 checks
         run: |
           python -m http.server 8765 --bind 127.0.0.1 > /tmp/axis-http.log 2>&1 &
