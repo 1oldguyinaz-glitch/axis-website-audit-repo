@@ -1,0 +1,35 @@
+name: A14 website quality gate
+on:
+  push:
+    paths:
+      - 'angry.html'
+      - 'redesigns.html'
+      - 'tests/a14_browser_check.py'
+      - '.github/workflows/a14-browser.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install browser tools
+        run: |
+          pip install playwright axe-playwright-python
+          python -m playwright install --with-deps chromium
+      - name: Serve site and run A14 checks
+        run: |
+          python -m http.server 8765 --bind 127.0.0.1 > /tmp/axis-http.log 2>&1 &
+          python tests/a14_browser_check.py
+      - name: Keep screenshots and evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: a14-browser-results
+          path: a14-browser-results/
+          if-no-files-found: warn
