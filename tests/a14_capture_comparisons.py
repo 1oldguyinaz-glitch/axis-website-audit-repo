@@ -21,6 +21,7 @@ for key, lead_id in {"restaurant":"axis-20261011-056","plumbing":"axis-20261008-
     row = next(r for r in rows if r["lead_id"] == lead_id)
     sources[key] = (row["source"], row["business_name"])
 # Prior tree-service audit subject, not asserted to be in the recovered CSV.
+sources["restaurant"] = ("https://pinoyshki.com/", sources["restaurant"][1])
 sources["tree"] = ("https://pacifictreeservices.com/", "Pacific Tree Services")
 def emit(key, kind, data):
     (OUT / f"{key}-{kind}.jpg").write_bytes(data)
@@ -40,20 +41,24 @@ with sync_playwright() as p:
             # Mask text ranges rather than fabricate an older site. Header logos and
             # contact/map/social components are masked. Images must be reviewed for embedded marks.
             mask_count = page.evaluate(r"""([brand,host]) => {
-              const brandWords = brand.replace(/\b(LLC|Inc|Ltd)\b/gi,"").trim().split(/\s+/).filter(x=>x.length>2);
-              const re = new RegExp(brandWords.map(x=>x.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&')).join('|')+'|'+host.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&')+'|pinoyshki|pinoysky|piroshki on 3rd|alywonkakes|pacific tree|independent plumbing','i');
-              const contact = /(?:\+?1[\s.-]*)?\(?\d{3}\)?[\s.-]*\d{3}[\s.-]*\d{4}|\b[\w.%+-]+@[\w.-]+\.[a-z]{2,}\b|\b\d{2,6}\s+[\w\s.]{2,40}\b(?:St(?:reet)?|Ave(?:nue)?|Rd|Road|Dr(?:ive)?|Blvd|Way|Ln|Lane|Ct|Court)\b|\bhttps?:\/\/|\bwww\.|\bWA\s+\d{5}/i;
+              const esc=x=>x.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&');
+              const unique=brand.split(/\s+/)[0];
+              const pattern=esc(brand.replace(/\s+LLC$/i,""))+'|\\b'+esc(unique)+'\\b|'+esc(host)+'|pinoyshki|pinoysky|piroshki on 3rd|alywonkakes|pacific tree|independent plumbing';
+              const name=new RegExp(pattern,'gi');
+              const contact=/(?:\+?1[\s.-]*)?\(?\d{3}\)?[\s.-]*\d{3}[\s.-]*\d{4}|\b[\w.%+-]+@[\w.-]+\.[a-z]{2,}\b|\b\d{2,6}\s+[\w\s.]{2,40}\b(?:St(?:reet)?|Ave(?:nue)?|Rd|Road|Dr(?:ive)?|Blvd|Way|Ln|Lane|Ct|Court)\b|\bhttps?:\/\/[^\s]+|\bwww\.[^\s]+|\bWA\s+\d{5}/gi;
               const rects=[];
               const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
               let node; while((node=walker.nextNode())){
+                if(node.parentElement.closest('script,style,noscript'))continue;
                 const s=node.nodeValue||"";
-                if(!(re.test(s)||contact.test(s)))continue;
-                const r=document.createRange();r.selectNodeContents(node);
-                for(const rect of r.getClientRects())if(rect.width&&rect.height)rects.push(rect);
+                for(const m of [...s.matchAll(name),...s.matchAll(contact)]){
+                  const r=document.createRange();r.setStart(node,m.index);r.setEnd(node,m.index+m[0].length);
+                  for(const rect of r.getClientRects())if(rect.width&&rect.height)rects.push(rect);
+                }
               }
-              for(const el of document.querySelectorAll('img,svg,iframe,[role=img],[class*=logo i],[id*=logo i],a[href^="tel:"],a[href^="mailto:"]')){
-                const signature=[el.getAttribute('alt'),el.getAttribute('src'),el.getAttribute('class'),el.getAttribute('id'),el.getAttribute('aria-label')].join(' ');
-                if(re.test(signature)||/logo|brand|map|contact|social/i.test(signature)||el.closest('header,nav')||el.tagName==='IFRAME'||el.matches('a[href^="tel:"],a[href^="mailto:"]')){
+              for(const el of document.querySelectorAll('img,svg,iframe,a[href^="tel:"],a[href^="mailto:"]')){
+                const sig=[el.getAttribute('alt'),el.getAttribute('src'),el.getAttribute('class'),el.getAttribute('id'),el.getAttribute('aria-label')].join(' ');
+                if(new RegExp(pattern,'i').test(sig)||/logo|map|social/i.test(sig)||el.tagName==='IFRAME'||el.matches('a[href^="tel:"],a[href^="mailto:"]')){
                    const r=el.getBoundingClientRect();if(r.width&&r.height)rects.push(r);
                 }
               }
