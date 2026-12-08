@@ -36,10 +36,13 @@ with sync_playwright() as p:
             violations = [{"id": v["id"], "impact": v.get("impact"), "nodes": len(v["nodes"])} for v in axe.response.get("violations", [])]
             functional = []
             if industry == "landing":
-                assert "$500" in page.locator(".price").inner_text()
+                assert "$1,497" in page.locator(".price").inner_text()
+                assert "$1,497" in page.locator(".closing-action strong").inner_text()
+                assert page.locator("#buy-now").get_attribute("href") == "https://buy.stripe.com/14A14m7rm1R10cW0qV3Nm00"
+                assert "$500" not in page.locator("body").inner_text()
                 assert "Local SEO" in page.locator(".seo-strip").inner_text()
                 schema = json.loads(page.locator('script[type="application/ld+json"]').inner_text())
-                assert schema["offers"]["price"] == "500"
+                assert schema["offers"]["price"] == "1497"
                 for tab in ("plumbing", "tree", "restaurant"):
                     page.locator(f".compare-tabs [data-industry={tab}]").click()
                     assert page.locator("#try-redesign").get_attribute("href").endswith("#" + tab)
