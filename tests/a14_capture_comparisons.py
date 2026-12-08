@@ -51,14 +51,14 @@ with sync_playwright() as p:
               let node; while((node=walker.nextNode())){
                 if(node.parentElement.closest('script,style,noscript'))continue;
                 const s=node.nodeValue||"";
-                for(const m of [...s.matchAll(name),...s.matchAll(contact)]){
+                for(const m of [...s.matchAll(name),...s.matchAll(contact),...s.matchAll(/\bLIC(?:ENSE)?\s*#?\s*[A-Z]{3,}[A-Z0-9*]+\b/gi)]){
                   const r=document.createRange();r.setStart(node,m.index);r.setEnd(node,m.index+m[0].length);
                   for(const rect of r.getClientRects())if(rect.width&&rect.height)rects.push(rect);
                 }
               }
               for(const el of document.querySelectorAll('img,svg,iframe,a[href^="tel:"],a[href^="mailto:"]')){
                 const sig=[el.getAttribute('alt'),el.getAttribute('src'),el.getAttribute('class'),el.getAttribute('id'),el.getAttribute('aria-label')].join(' ');
-                if(new RegExp(pattern,'i').test(sig)||/logo|map|social/i.test(sig)||el.tagName==='IFRAME'||el.matches('a[href^="tel:"],a[href^="mailto:"]')){
+                if(/logo|map|social/i.test(sig)||(el.closest("header,nav")&&new RegExp(pattern,"i").test(sig))||el.tagName==='IFRAME'||el.matches('a[href^="tel:"],a[href^="mailto:"]')){
                    const r=el.getBoundingClientRect();if(r.width&&r.height)rects.push(r);
                 }
               }
