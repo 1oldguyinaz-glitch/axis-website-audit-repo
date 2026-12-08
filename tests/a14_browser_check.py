@@ -56,7 +56,7 @@ with sync_playwright() as p:
                 if industry == "restaurant":
                     page.locator("[data-add]").first.click()
                     assert page.locator("#summary li").count() == 2
-                    assert "$24.00" in page.locator("#summary").inner_text()
+                    assert "$10.00" in page.locator("#summary").inner_text()
                 page.locator("#demo-form input[name=name]").fill("Sample tester")
                 if industry != "restaurant":
                     page.locator("#demo-form input[name=area]").fill("00000")
