@@ -1,0 +1,73 @@
+from pathlib import Path
+import json
+import os
+import re
+from playwright.sync_api import sync_playwright
+from axe_playwright_python.sync_playwright import Axe
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "a14-browser-results"
+OUT.mkdir(exist_ok=True)
+BASE = os.getenv("AXIS_TEST_BASE", "http://127.0.0.1:8765")
+WIDTHS = [320, 390, 768, 1440]
+results = []
+with sync_playwright() as p:
+    browser = p.chromium.launch(headless=True)
+    for width in WIDTHS:
+        page = browser.new_page(viewport={"width": width, "height": 950}, device_scale_factor=1)
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        # Prevent all lead submissions; this suite uses sample data only.
+        page.route("https://script.google.com/**", lambda route: route.abort())
+        page.route("https://script.googleusercontent.com/**", lambda route: route.abort())
+        for industry in ("landing", "restaurant", "plumbing", "tree"):
+            errors.clear()
+            url = BASE + ("/angry.html" if industry == "landing" else "/redesigns.html#" + industry)
+            page.goto(url, wait_until="domcontentloaded")
+            page.locator("h1").wait_for()
+            page.evaluate("""async () => {
+                document.querySelectorAll('img').forEach(x => x.loading='eager');
+                await Promise.race([Promise.all([...document.images].map(x => x.decode().catch(()=>{}))),new Promise(r=>setTimeout(r,12000))]);
+            }""")
+            bad_images = page.evaluate("""() => [...document.images].filter(x=>!x.complete || !x.naturalWidth || x.classList.contains('image-failed')).map(x=>x.alt)""")
+            overflow = page.evaluate("document.documentElement.scrollWidth > innerWidth+1")
+            page.screenshot(path=str(OUT / f"{industry}-{width}.png"), full_page=True, animations="disabled")
+            axe = Axe().run(page)
+            violations = [{"id": v["id"], "impact": v.get("impact"), "nodes": len(v["nodes"])} for v in axe.response.get("violations", [])]
+            functional = []
+            if industry == "landing":
+                assert "$500" in page.locator(".price").inner_text()
+                page.get_by_role("link", name=re.compile("Roast my website", re.I)).click()
+                assert page.locator("#lead-form").is_visible()
+                page.locator("input[name=name]").fill("Sample tester")
+                page.locator("input[name=email]").fill("sample@example.com")
+                page.locator("input[name=website]").fill("invalid")
+                page.locator("input[name=consent]").check()
+                # Invalid URL must never reach the external endpoint.
+                page.locator("#lead-form button[type=submit]").click()
+                assert page.locator("#form-status").inner_text() in ("Enter a valid public website address.", "Contact form is not configured.")
+                functional.append("audit link, form validation")
+            else:
+                page.locator("#jump").click()
+                page.locator("#filters button").nth(1).click()
+                assert page.locator("#filters button[aria-pressed=true]").count() == 1
+                page.locator("[data-add]").first.click()
+                assert page.locator("#summary li").count() == 1
+                if industry == "restaurant":
+                    page.locator("[data-add]").first.click()
+                    assert page.locator("#summary li").count() == 2
+                    assert "$24.00" in page.locator("#summary").inner_text()
+                page.locator("#demo-form input[name=name]").fill("Sample tester")
+                if industry != "restaurant":
+                    page.locator("#demo-form input[name=area]").fill("00000")
+                page.locator("#demo-form button[type=submit]").click()
+                assert "Nothing was sent or charged" in page.locator("#status").inner_text()
+                page.locator("[data-remove]").first.click()
+                assert page.locator("#summary li").count() == (1 if industry == "restaurant" else 0)
+                functional.append("filter, select/add, preview, remove")
+            results.append({"page": industry, "width": width, "overflow": overflow, "broken_images": bad_images, "errors": list(errors), "accessibility_violations": violations, "functional": functional})
+        page.close()
+    browser.close()
+(OUT / "report.json").write_text(json.dumps(results, indent=2))
+print(json.dumps(results, indent=2))
+assert all(not (x["overflow"] or x["broken_images"] or x["errors"] or x["accessibility_violations"]) for x in results), "A14 browser acceptance failed; inspect report and screenshots"
