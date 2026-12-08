@@ -13,32 +13,45 @@ WIDTHS = [320, 390, 768, 1440]
 results = []
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True)
-    # V15 regression: mobile landscape and short in-app webviews.
-    for width, height in [(693, 320), (390, 450), (320, 568)]:
-        popup = browser.new_page(viewport={"width": width, "height": height}, is_mobile=True, has_touch=True)
-        popup.goto(BASE + "/angry.html#buy", wait_until="domcontentloaded")
-        popup.locator("#buy-now").click()
-        assert popup.locator("#upgrade-dialog").is_visible()
-        rows = popup.locator("#upgrade-dialog .upgrade-row")
-        assert rows.count() == 9
-        for i in range(9):
-            row = rows.nth(i)
-            row.scroll_into_view_if_needed()
-            assert row.bounding_box()["height"] >= 60
-            row.locator("b").tap()
-            assert row.locator("input").is_checked()
-        assert popup.locator("#upgrade-upfront").inner_text() == "$1,497"
-        assert popup.locator("#upgrade-monthly").inner_text() == "$2,342/mo"
-        popup.locator("#upgrade-request").click()
-        assert popup.locator("#cart-dialog").is_visible()
-        assert popup.locator("#cart-lines .cart-line").count() == 10
-        popup.locator("#cart-edit").click()
-        assert popup.locator("#upgrade-dialog input:checked").count() == 9
-        popup.locator("#upgrade-skip").click()
-        assert popup.locator("#cart-upfront").inner_text() == "$500"
-        assert popup.locator("#cart-monthly").inner_text() == "$0/mo"
-        popup.close()
-    print("V15 short-viewport upgrade selection checks passed", flush=True)
+    # V16: exercise normal-page upsell selection in both Chromium and WebKit.
+    for engine in (p.chromium, p.webkit):
+        mobile = engine.launch(headless=True)
+        for width, height in [(693, 320), (390, 450), (320, 568), (390, 844)]:
+            popup = mobile.new_page(viewport={"width": width, "height": height}, is_mobile=True, has_touch=True)
+            errors = []
+            popup.on("pageerror", lambda error: errors.append(str(error)))
+            popup.goto(BASE + "/angry.html#buy", wait_until="domcontentloaded")
+            popup.locator("#buy-now").tap()
+            popup.locator("#upgrade-dialog").wait_for(state="visible")
+            assert popup.locator("dialog").count() == 0
+            assert popup.evaluate("document.documentElement.scrollHeight > innerHeight")
+            rows = popup.locator("#upgrade-dialog .upgrade-choice")
+            assert rows.count() == 9
+            for i in range(9):
+                row = rows.nth(i)
+                row.scroll_into_view_if_needed()
+                assert row.bounding_box()["height"] >= 60
+                row.tap()
+                assert row.get_attribute("aria-pressed") == "true"
+            assert popup.locator("#upgrade-upfront").inner_text() == "$1,497"
+            assert popup.locator("#upgrade-monthly").inner_text() == "$2,342/mo"
+            rows.nth(1).tap()
+            assert rows.nth(1).get_attribute("aria-pressed") == "false"
+            rows.nth(1).tap()
+            popup.locator("#upgrade-request").tap()
+            popup.locator("#cart-dialog").wait_for(state="visible")
+            assert popup.locator("#cart-lines .cart-line").count() == 10
+            popup.locator("#cart-edit").tap()
+            popup.locator("#upgrade-dialog").wait_for(state="visible")
+            assert popup.locator('#upgrade-dialog [aria-pressed="true"]').count() == 9
+            popup.locator("#upgrade-skip").tap()
+            popup.locator("#cart-dialog").wait_for(state="visible")
+            assert popup.locator("#cart-upfront").inner_text() == "$500"
+            assert popup.locator("#cart-monthly").inner_text() == "$0/mo"
+            assert not errors, errors
+            popup.close()
+        mobile.close()
+        print("V16 mobile checkout passed: " + engine.name, flush=True)
     for width in WIDTHS:
         page = browser.new_page(viewport={"width": width, "height": 950}, device_scale_factor=1)
         errors = []
@@ -64,7 +77,7 @@ with sync_playwright() as p:
             if industry == "landing":
                 assert "$500" in page.locator(".price").inner_text()
                 assert "$500" in page.locator(".closing-action strong").inner_text()
-                assert page.locator("#buy-now").get_attribute("href") == "#buy"
+                assert page.locator("#buy-now").get_attribute("href") == "#upgrades"
                 assert page.locator('a[href*="buy.stripe.com"]').count() == 0
                 schema = json.loads(page.locator('script[type="application/ld+json"]').inner_text())
                 assert "offers" not in schema  # Preview is not an active payment offer.
@@ -92,19 +105,22 @@ with sync_playwright() as p:
                     elif tab == "buy":
                         assert page.locator("#buy-now").is_visible()
                         page.locator("#buy-now").click()
-                        assert page.locator("#upgrade-dialog").is_visible()
+                        page.locator("#upgrade-dialog").wait_for(state="visible")
                         assert page.locator("#upgrade-upfront").inner_text() == "$500"
-                        page.locator('[data-upgrade][value="reception"]').check()
+                        page.locator('[data-upgrade="reception"]').click()
                         assert page.locator("#upgrade-upfront").inner_text() == "$1,497"
                         assert page.locator("#upgrade-monthly").inner_text() == "$399/mo"
                         page.locator("#upgrade-request").click()
-                        assert page.locator("#cart-dialog").is_visible()
+                        page.locator("#cart-dialog").wait_for(state="visible")
                         assert page.locator("#cart-upfront").inner_text() == "$1,497"
                         page.locator("#cart-edit").click()
+                        page.locator("#upgrade-dialog").wait_for(state="visible")
                         page.locator("#upgrade-skip").click()
+                        page.locator("#cart-dialog").wait_for(state="visible")
                         assert page.locator("#cart-upfront").inner_text() == "$500"
                         assert page.locator("#cart-monthly").inner_text() == "$0/mo"
                         page.locator("#cart-close").click()
+                        page.locator("#view-buy").wait_for(state="visible")
                     else:
                         page.locator("#missed").fill("10")
                         page.locator("#sale").fill("100")
